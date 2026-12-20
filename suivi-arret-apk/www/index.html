@@ -1,0 +1,352 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0f4c81">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/icon.svg">
+<title>Suivi des arrêts</title>
+<style>
+:root{--bg:#f3f5f8;--card:#fff;--ink:#1b2430;--mut:#6b7686;--pri:#0f4c81;--pri2:#e6eef7;--ok:#1f8a4c;--bad:#c0392b;--line:#dde3ea;--warn:#b7791f}
+@media (prefers-color-scheme:dark){:root{--bg:#10151c;--card:#19212b;--ink:#e8edf3;--mut:#93a0b1;--pri:#5aa2e6;--pri2:#1f3550;--line:#2a3544}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,Segoe UI,Roboto,sans-serif;padding-bottom:76px}
+header{background:var(--pri);color:#fff;padding:12px 16px;padding-top:max(12px,env(safe-area-inset-top));position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:10px}
+header h1{font-size:18px;margin:0;flex:1}
+header small{opacity:.85;display:block;font-size:12px;font-weight:400}
+header button{background:rgba(255,255,255,.18);color:#fff;border:0;border-radius:8px;padding:8px 12px;font-size:14px}
+main{padding:14px 16px;max-width:900px;margin:auto}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:10px}
+.row{display:flex;gap:10px;flex-wrap:wrap}.row>*{flex:1 1 140px}
+label{display:block;font-size:13px;color:var(--mut);margin:8px 0 3px}
+input,select,textarea{width:100%;font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px}
+textarea{min-height:64px}
+button.btn{font:inherit;border:0;border-radius:10px;padding:12px 16px;background:var(--pri);color:#fff;font-weight:600}
+button.btn.sec{background:var(--pri2);color:var(--pri)}button.btn.bad{background:var(--bad)}button.btn.ok{background:var(--ok)}
+button.btn:disabled{opacity:.5}
+.fab{position:fixed;right:16px;bottom:88px;width:58px;height:58px;border-radius:50%;font-size:30px;line-height:1;box-shadow:0 4px 14px rgba(0,0,0,.3);padding:0}
+nav{position:fixed;bottom:0;left:0;right:0;background:var(--card);border-top:1px solid var(--line);display:flex;padding-bottom:env(safe-area-inset-bottom);z-index:6}
+nav button{flex:1;background:none;border:0;padding:10px 4px;font:inherit;font-size:12px;color:var(--mut)}
+nav button b{display:block;font-size:20px}nav button.on{color:var(--pri);font-weight:700}
+.it{display:flex;justify-content:space-between;gap:10px;cursor:pointer}
+.it .t{font-weight:700}.it .s{font-size:13px;color:var(--mut)}
+.dur{background:var(--pri2);color:var(--pri);border-radius:8px;padding:4px 10px;font-weight:700;white-space:nowrap;align-self:flex-start}
+.chip{display:inline-block;background:var(--pri2);color:var(--pri);border-radius:20px;padding:2px 9px;font-size:12px;margin:2px 4px 0 0}
+.kpi{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px}
+.kpi div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px;text-align:center}
+.kpi b{display:block;font-size:22px;color:var(--pri)}.kpi span{font-size:12px;color:var(--mut)}
+.bar{display:flex;align-items:center;gap:8px;margin:6px 0;font-size:14px}
+.bar .n{flex:0 0 38%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bar .b{flex:1;background:var(--pri2);border-radius:6px;height:18px;overflow:hidden}.bar .b i{display:block;height:100%;background:var(--pri);border-radius:6px}
+.bar .v{flex:0 0 56px;text-align:right;color:var(--mut);font-size:13px}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:20;display:flex;align-items:flex-end;justify-content:center}
+.modal>div{background:var(--bg);width:100%;max-width:640px;max-height:94vh;overflow:auto;border-radius:16px 16px 0 0;padding:16px}
+.mut{color:var(--mut);font-size:13px}.empty{text-align:center;color:var(--mut);padding:30px 10px}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:90px;background:#222;color:#fff;padding:10px 16px;border-radius:20px;z-index:30;font-size:14}
+.login{max-width:420px;margin:8vh auto;padding:0 16px}
+.roles{display:grid;gap:10px}.roles button{text-align:left;padding:16px}.roles small{display:block;font-weight:400;opacity:.85}
+.tag{font-size:11px;background:var(--warn);color:#fff;border-radius:6px;padding:1px 6px;margin-left:6px}
+.li{display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}.li span{flex:1}.li button{border:0;background:none;color:var(--bad);font-size:18px}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script src="config.js"></script>
+<script src="xlsx.min.js"></script>
+<script>
+/* ============ Données & stockage ============ */
+const KEY='suiviArret.v1';
+const today=()=>new Date().toISOString().slice(0,10);
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const SEED_REC=[
+["SUZUKI","ENG 48V","TE","49",19273,"détection","07:10","07:21","soudage"],["PSA","EURO 6.4 - 3","TE","LAN1",19273,"détection","07:30","07:36","soudage"],
+["PSA","EURO 6.4 - 2","TE","32",19273,"détection","08:00","08:04","nettoyage"],["SUZUKI","BACK DOOR SUZUKI","TE","1",19273,"détection","08:45","08:52","ajustement de probe"],
+["SUZUKI","FLOOR YFA","TE","139",19273,"détection","10:02","10:07","ajustement de probe"],["SUZUKI","MAIN YFA","TV","PRESOR",19273,"détection","11:16","11:20","ajustement de probe"],
+["PSA","Turbo 2","TB","LAN2",19273,"détection","12:31","12:36","fixation de bracket"],["SUZUKI","CVR2","TE","bracket",19273,"activation","13:40","13:45","ajustement de probe"],
+["PSA","EURO 6.4 - 4","TE","32",19273,"activation","14:30","14:35","changt cp"],["SUZUKI","MAIN YFA","TE","17",1173,"détection","10:15","10:25","soudage fil"],
+["SUZUKI","MAIN YFA","ASSEMBLY","presor",1173,"activation","09:53","10:03","mauvais contacte"],["SUZUKI","FLOOR YFA","TE","329",1173,"détection","11:58","12:13","ajustement les probe"],
+["SUZUKI","FLOOR YAA","TE","46",1173,"continuité","13:28","13:34","nettoyer de cp"],["SUZUKI","IP YAA","TB","latch6",1173,"détection","13:41","13:49","soudage fil"],
+["SUZUKI","MAIN YAA","TE","spote",1110,"Couleur","07:30","07:35","nettoyage"],["PSA","EURO 6.4 - 3","TE","6",1110,"Vacuum / Leak test","07:14","07:27","changement aspirateur"],
+["SUZUKI","MAIN YAA","TE","",1110,"activation","08:40","08:46","mauvais contact au carte c6"],["SUZUKI","FLOOR YAA","TE","229",1110,"détection","09:56","10:10","soudage"],
+["SUZUKI","FLOOR YFA","TE","239",1110,"détection","10:20","10:25","ajustement vise"],["SUZUKI","IP YAA","TC","",1110,"détection","11:58","12:06","soudage"],
+["SUZUKI","","TE","2",1110,"détection","12:56","13:36","changement deux probe (abo): stella"]];
+const LIGNES=["MAIN YAA","MAIN YFA","IP YAA","IP YFA","ENG 48V","battery","ENG KB14","DOORS YAA","DOORS YFA","ABV - KNOCK","T5","T6","T7","BACK DOOR SUZUKI","REAR DOOR SUZUKI","FRONT BUMPER SUZUKI","FRONT ROOF SUZUKI","FLOOR YFA","CABLE IN","CABLE OUT","FLOOR YAA","Turbo 2","Turbo 3","FACADE","ALARM EVAV","ATN8","ERAD","CVR1","CVR2","CVR3","EP6 G3-2","EP6 G3-1","EURO 6.4 - 1","EURO 6.4 - 2","EURO 6.4 - 3","EURO 6.4 - 4","EURO 6.4 - 5"];
+const PSA=/^(Turbo|EURO|EP6)/i;
+function seed(){
+  return {v:1,adminHash:null,
+   lists:{projects:["SUZUKI","PSA"],
+    lignes:LIGNES.map(n=>({n,p:PSA.test(n)?"PSA":(/^(FACADE|ALARM|ATN8|ERAD)/.test(n)?"":"SUZUKI")})),
+    equips:["CAR","LAD","TE","TC","TB","TV","TM","GROMMET","AIR BAG","CPG","ASSEMBLY","DUMMY"],
+    problemes:["détection","activation","continuité","Couleur","Vacuum / Leak test"],
+    techs:[644,55272,50248,1176,1583,1173,47501,1110,1127,53561,41074,1385,19273].map(m=>({m:String(m),name:""}))},
+   records:SEED_REC.map(r=>({id:uid(),date:today(),project:r[0],ligne:r[1],equip:r[2],tmp:r[3],tech:String(r[4]),probleme:r[5],debut:r[6],fin:r[7],desc:r[8],by:String(r[4]),ts:Date.now()}))};
+}
+let DB; try{DB=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+if(!DB||!DB.records)DB=seed();
+function norm(){DB.p=DB.p||{};DB.p.r=DB.p.r||{};DB.p.d=DB.p.d||{};DB.p.s=DB.p.s||{};DB.sk=DB.sk||{};DB.pw=DB.pw||{};DB.lastPull=DB.lastPull||0}
+norm();
+let _st;
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(DB))}catch(e){toast("Stockage plein !")}clearTimeout(_st);_st=setTimeout(sync,400);setStatus()};
+const touchSet=k=>{DB.sk[k]=Date.now();DB.p.s[k]=1};
+function replaceAll(recs){DB.records.forEach(r=>{DB.p.d[r.id]=1;delete DB.p.r[r.id]});DB.records=recs;recs.forEach(r=>DB.p.r[r.id]=1)}
+async function H(s){if(!(window.crypto&&crypto.subtle))return"b"+btoa(unescape(encodeURIComponent(s)));const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode("suivi|"+s));return[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("")}
+/* ---- synchronisation Supabase ---- */
+const CFG=()=>{let c=window.SUIVI_CONFIG||{};try{const l=JSON.parse(localStorage.getItem("suiviArret.cfg"));if(l&&l.url)c=l}catch(e){}return c.url&&c.key?c:null};
+async function api(path,opt={}){const c=CFG();const r=await fetch(c.url.replace(/\/$/,"")+"/rest/v1/"+path,Object.assign({},opt,{headers:Object.assign({apikey:c.key,"Content-Type":"application/json"},c.key.startsWith("eyJ")?{Authorization:"Bearer "+c.key}:{},opt.headers||{})}));if(!r.ok)throw new Error(r.status+" "+(await r.text()).slice(0,120));return r.status===204?null:r.json().catch(()=>null)}
+const getSet=k=>k==="lists"?DB.lists:k==="admin"?DB.adminHash:k.startsWith("pw:")?(DB.pw[k.slice(3)]??null):null;
+const putSet=(k,v)=>{if(k==="lists"&&v)DB.lists=v;else if(k==="admin")DB.adminHash=v;else if(k.startsWith("pw:")){if(v)DB.pw[k.slice(3)]=v;else delete DB.pw[k.slice(3)]}};
+let syncing=false,SYNC={state:"off",msg:""};
+function setStatus(){const e=document.getElementById("sy");if(!e)return;
+  const pend=Object.keys(DB.p.r).length+Object.keys(DB.p.d).length+Object.keys(DB.p.s).length;
+  const m={off:["⚪","Local"],ok:["🟢","Synchronisé"],busy:["🔄","Sync…"],err:["🟠","Hors ligne"]}[CFG()?SYNC.state:"off"];
+  e.textContent=m[0]+" "+m[1]+(pend&&CFG()?" ("+pend+")":"");e.title=SYNC.msg}
+async function sync(){
+  if(!CFG()||syncing||!navigator.onLine){if(CFG()&&!navigator.onLine){SYNC.state="err";setStatus()}return}
+  syncing=true;SYNC.state="busy";setStatus();let changed=false;
+  try{
+    const rs=await api("settings?select=key,data,ts");
+    const remote={};rs.forEach(x=>remote[x.key]=x);
+    if(!remote.lists&&!DB.p.s.lists){touchSet("lists");if(DB.adminHash)touchSet("admin");Object.keys(DB.pw).forEach(m=>touchSet("pw:"+m));DB.records.forEach(r=>DB.p.r[r.id]=1)}
+    // push
+    const sk=Object.keys(DB.p.s);
+    if(sk.length){await api("settings",{method:"POST",headers:{Prefer:"resolution=merge-duplicates,return=minimal"},body:JSON.stringify(sk.map(k=>({key:k,data:{v:getSet(k)},ts:DB.sk[k]})))});sk.forEach(k=>delete DB.p.s[k])}
+    const ri=Object.keys(DB.p.r),di=Object.keys(DB.p.d);
+    const rows=ri.map(id=>DB.records.find(x=>x.id===id)).filter(Boolean).map(r=>({id:r.id,data:r,ts:r.ts,deleted:false})).concat(di.map(id=>({id,data:{},ts:Date.now(),deleted:true})));
+    for(let i=0;i<rows.length;i+=200)await api("records",{method:"POST",headers:{Prefer:"resolution=merge-duplicates,return=minimal"},body:JSON.stringify(rows.slice(i,i+200))});
+    ri.forEach(id=>delete DB.p.r[id]);di.forEach(id=>delete DB.p.d[id]);
+    // pull settings
+    Object.keys(remote).forEach(k=>{if(sk.includes(k))return;if(remote[k].ts>(DB.sk[k]||0)){putSet(k,remote[k].data&&remote[k].data.v);DB.sk[k]=remote[k].ts;changed=true}});
+    // pull records
+    let cur=Math.max(0,DB.lastPull-600000),max=DB.lastPull;
+    for(;;){const rr=await api("records?select=id,data,ts,deleted&ts=gt."+cur+"&order=ts.asc&limit=1000");
+      rr.forEach(x=>{if(DB.p.r[x.id]||DB.p.d[x.id])return;const i=DB.records.findIndex(r=>r.id===x.id);
+        if(x.deleted){if(i>=0){DB.records.splice(i,1);changed=true}}
+        else if(i<0){DB.records.push(x.data);changed=true}else if(x.ts>(DB.records[i].ts||0)){DB.records[i]=x.data;changed=true}
+        if(x.ts>max)max=x.ts});
+      if(rr.length<1000)break;cur=rr[rr.length-1].ts}
+    DB.lastPull=max;SYNC.state="ok";SYNC.msg="Dernière synchro "+nowHM();
+    try{localStorage.setItem(KEY,JSON.stringify(DB))}catch(e){}
+  }catch(e){SYNC.state="err";SYNC.msg=String(e.message||e);console.warn(e)}
+  syncing=false;setStatus();
+  const a=document.activeElement;
+  if(changed&&S.user&&!document.querySelector(".modal")&&!(a&&/INPUT|SELECT|TEXTAREA/.test(a.tagName)))render();
+}
+setInterval(sync,20000);addEventListener("online",sync);document.addEventListener("visibilitychange",()=>{if(!document.hidden)sync()});
+let S={user:null,tab:"list",q:"",from:"",to:"",fTech:"",fLigne:"",fProj:""};
+try{S.user=JSON.parse(sessionStorage.getItem('u'))}catch(e){}
+
+/* ============ Utilitaires ============ */
+const $=(s,r=document)=>r.querySelector(s);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const mins=r=>{if(!r.debut||!r.fin)return 0;const f=t=>{const[h,m]=t.split(":").map(Number);return h*60+m};let d=f(r.fin)-f(r.debut);if(d<0)d+=1440;return d};
+const fmt=m=>m>=60?Math.floor(m/60)+" h "+String(m%60).padStart(2,"0"):m+" min";
+const nowHM=()=>{const d=new Date();return String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0")};
+function toast(t){const e=document.createElement("div");e.className="toast";e.textContent=t;document.body.appendChild(e);setTimeout(()=>e.remove(),2200)}
+const role=()=>S.user&&S.user.role;
+const techName=m=>{const t=DB.lists.techs.find(x=>x.m==m);return t&&t.name?t.name+" ("+m+")":m};
+const canEdit=r=>role()==="admin"||(role()==="tech"&&r.by===S.user.id);
+const opts=(arr,sel,blank)=>(blank!==undefined?`<option value="">${blank}</option>`:"")+arr.map(a=>{const v=typeof a==="object"?a.v:a,l=typeof a==="object"?a.l:a;return`<option value="${esc(v)}"${String(v)===String(sel)?" selected":""}>${esc(l)}</option>`}).join("");
+function visible(){
+  let a=DB.records.slice();
+  if(role()==="tech"&&S.mine)a=a.filter(r=>r.by===S.user.id);
+  const q=S.q.toLowerCase();
+  return a.filter(r=>(!S.from||r.date>=S.from)&&(!S.to||r.date<=S.to)&&(!S.fTech||r.tech===S.fTech)&&(!S.fLigne||r.ligne===S.fLigne)&&(!S.fProj||r.project===S.fProj)
+    &&(!q||[r.project,r.ligne,r.equip,r.tmp,r.probleme,r.desc,r.tech].join(" ").toLowerCase().includes(q)))
+    .sort((a,b)=>(b.date+b.debut).localeCompare(a.date+a.debut));
+}
+
+/* ============ Rendu ============ */
+function render(){
+  const app=$("#app");
+  if(!S.user){app.innerHTML=loginHTML();bindLogin();return}
+  const tabs=[["list","📋","Arrêts"],["stats","📊","Stats"]];
+  if(role()==="admin")tabs.push(["admin","⚙️","Admin"]);
+  const rl={tech:"Technicien",user:"Utilisateur",admin:"Administrateur"}[role()];
+  app.innerHTML=`<header><h1>Suivi des arrêts<small>${rl}${role()==="tech"?" · "+esc(techName(S.user.id)):""} · <span id="sy"></span></small></h1><button id="out">Quitter</button></header>
+  <main>${S.tab==="list"?listHTML():S.tab==="stats"?statsHTML():adminHTML()}</main>
+  ${role()==="tech"&&S.tab==="list"?'<button class="btn fab" id="add">+</button>':""}
+  <nav>${tabs.map(t=>`<button data-t="${t[0]}" class="${S.tab===t[0]?"on":""}"><b>${t[1]}</b>${t[2]}</button>`).join("")}</nav>`;
+  setStatus();$("#out").onclick=()=>{S.user=null;sessionStorage.removeItem('u');render()};
+  app.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{S.tab=b.dataset.t;render()});
+  if(S.tab==="list")bindList();else if(S.tab==="admin")bindAdmin();else bindStats();
+}
+/* --- connexion --- */
+function loginHTML(){return`<div class="login"><h1 style="color:var(--pri)">Suivi des arrêts</h1><p class="mut">Choisissez votre profil</p>
+<div class="roles"><button class="btn" data-r="tech">🔧 Technicien<small>Saisir et modifier mes arrêts</small></button>
+<button class="btn sec" data-r="user">👁️ Utilisateur<small>Consulter, filtrer, exporter</small></button>
+<button class="btn sec" data-r="admin">🛠️ Administrateur<small>Tout modifier, gérer les listes</small></button></div>
+<div id="lf" class="card" style="margin-top:14px;display:none"></div></div>`}
+function bindLogin(){
+  const lf=$("#lf");
+  document.querySelectorAll(".roles button").forEach(b=>b.onclick=()=>{
+    const r=b.dataset.r;
+    const done=u=>{S.user=u;sessionStorage.setItem('u',JSON.stringify(u));S.tab="list";render()};
+    if(r==="user")return done({role:"user",id:"user"});
+    lf.style.display="block";
+    if(r==="tech"){lf.innerHTML=`<label>Matricule</label><select id="m">${opts(DB.lists.techs.map(t=>({v:t.m,l:t.name?t.name+" – "+t.m:t.m})),"","— choisir —")}</select><div id="pw"></div><br><button class="btn" id="go" style="width:100%">Entrer</button>`;
+      const showPw=()=>{const m=$("#m").value;$("#pw").innerHTML=!m?"":DB.pw[m]?`<label>Mot de passe</label><input id="p1" type="password">`:`<p class="mut">Première connexion : créez votre mot de passe.</p><label>Nouveau mot de passe (4 caractères min.)</label><input id="p1" type="password"><label>Confirmer</label><input id="p2" type="password">`};
+      $("#m").onchange=showPw;
+      $("#go").onclick=async()=>{const m=$("#m").value;if(!m)return toast("Choisissez un matricule");const p=($("#p1")||{}).value||"";
+        if(DB.pw[m]){if(await H(m+"|"+p)!==DB.pw[m])return toast("Mot de passe incorrect")}
+        else{if(p.length<4)return toast("4 caractères minimum");if(p!==$("#p2").value)return toast("Les deux mots de passe diffèrent");DB.pw[m]=await H(m+"|"+p);touchSet("pw:"+m);save()}
+        done({role:"tech",id:m})}}
+    else{lf.innerHTML=`<label>Code administrateur</label><input id="pin" type="password" placeholder="••••">${DB.adminHash?"":'<p class="mut">Code par défaut : 1234 (à changer dans Admin)</p>'}<br><button class="btn" id="go" style="width:100%">Entrer</button>`;
+      $("#go").onclick=async()=>{const p=$("#pin").value;const ok=DB.adminHash?(await H("admin|"+p))===DB.adminHash:p===(DB.adminPin||"1234");if(ok)done({role:"admin",id:"admin"});else toast("Code incorrect")}}
+  });
+}
+/* --- liste --- */
+function listHTML(){
+  const a=visible(),tot=a.reduce((s,r)=>s+mins(r),0);
+  const techs=[...new Set(DB.records.map(r=>r.tech))].sort();
+  return`<div class="kpi"><div><b>${a.length}</b><span>arrêts</span></div><div><b>${fmt(tot)}</b><span>total</span></div><div><b>${a.length?Math.round(tot/a.length):0} min</b><span>moyenne</span></div></div>
+  <div class="card"><input id="q" placeholder="🔍 Rechercher…" value="${esc(S.q)}">
+  <div class="row"><div><label>Du</label><input type="date" id="from" value="${S.from}"></div><div><label>Au</label><input type="date" id="to" value="${S.to}"></div></div>
+  <div class="row"><div><label>Projet</label><select id="fProj">${opts(DB.lists.projects,S.fProj,"Tous")}</select></div>
+  <div><label>Ligne</label><select id="fLigne">${opts(DB.lists.lignes.map(l=>l.n),S.fLigne,"Toutes")}</select></div>
+  ${role()!=="tech"?`<div><label>Technicien</label><select id="fTech">${opts(techs,S.fTech,"Tous")}</select></div>`:`<div><label>&nbsp;</label><label style="margin:0;display:flex;gap:8px;align-items:center;padding:10px 0"><input type="checkbox" id="mine" style="width:auto" ${S.mine?"checked":""}> Mes arrêts</label></div>`}</div></div>
+  ${a.length?a.map(r=>`<div class="card it" data-id="${r.id}"><div><div class="t">${esc(r.project)} · ${esc(r.ligne||"—")}</div>
+  <div class="s">${esc(r.date)} · ${esc(r.debut)} → ${esc(r.fin)} · ${esc(techName(r.tech))}</div>
+  <div><span class="chip">${esc(r.equip||"—")}</span><span class="chip">${esc(r.probleme||"—")}</span>${r.tmp?`<span class="chip">TMP ${esc(r.tmp)}</span>`:""}</div>
+  ${r.desc?`<div class="s">${esc(r.desc)}</div>`:""}</div><div class="dur">${mins(r)} min</div></div>`).join(""):'<div class="empty">Aucun arrêt</div>'}`;
+}
+function bindList(){
+  const re=()=>{const p=$("#q").selectionStart;render();const q=$("#q");if(q){q.focus();q.setSelectionRange(p,p)}};
+  $("#q").oninput=e=>{S.q=e.target.value;re()};
+  ["from","to","fProj","fLigne","fTech"].forEach(id=>{const e=$("#"+id);if(e)e.onchange=()=>{S[id]=e.value;render()}});
+  const m=$("#mine");if(m)m.onchange=()=>{S.mine=m.checked;render()};
+  document.querySelectorAll(".it").forEach(e=>e.onclick=()=>{const r=DB.records.find(x=>x.id===e.dataset.id);if(canEdit(r))form(r);else detail(r)});
+  const ad=$("#add");if(ad)ad.onclick=()=>form();
+}
+/* --- formulaire --- */
+function modal(html){const m=document.createElement("div");m.className="modal";m.innerHTML="<div>"+html+"</div>";m.onclick=e=>{if(e.target===m)m.remove()};document.body.appendChild(m);return m}
+function detail(r){const m=modal(`<h3>${esc(r.project)} · ${esc(r.ligne)}</h3><p>${esc(r.date)} · ${esc(r.debut)} → ${esc(r.fin)} (${mins(r)} min)<br>Équipement : ${esc(r.equip)}<br>TMP : ${esc(r.tmp)}<br>Technicien : ${esc(techName(r.tech))}<br>Problème : ${esc(r.probleme)}<br>${esc(r.desc)}</p><button class="btn sec" style="width:100%">Fermer</button>`);m.querySelector("button").onclick=()=>m.remove()}
+function form(r){
+  const isNew=!r;r=r||{date:today(),project:"",ligne:"",equip:"",tmp:"",tech:role()==="tech"?S.user.id:"",probleme:"",debut:"",fin:"",desc:""};
+  const L=DB.lists;
+  const m=modal(`<h3>${isNew?"Nouvel arrêt":"Modifier l'arrêt"}</h3>
+  <div class="row"><div><label>Date</label><input type="date" id="f_date" value="${r.date}"></div>
+  <div><label>Technicien</label>${role()==="admin"?`<select id="f_tech">${opts(L.techs.map(t=>({v:t.m,l:t.name?t.name+" – "+t.m:t.m})),r.tech,"—")}</select>`:`<input id="f_tech" value="${esc(techName(r.tech))}" disabled>`}</div></div>
+  <div class="row"><div><label>Projet</label><select id="f_project">${opts(L.projects,r.project,"—")}</select></div>
+  <div><label>Ligne</label><select id="f_ligne"></select></div></div>
+  <div class="row"><div><label>Équipement</label><select id="f_equip">${opts(L.equips,r.equip,"—")}</select></div>
+  <div><label>TMP</label><input id="f_tmp" value="${esc(r.tmp)}"></div></div>
+  <label>Problème</label><select id="f_probleme">${opts(L.problemes,r.probleme,"—")}</select>
+  <div class="row"><div><label>Début</label><input type="time" id="f_debut" value="${r.debut}"><button type="button" class="btn sec" id="nd" style="width:100%;margin-top:6px">Maintenant</button></div>
+  <div><label>Fin</label><input type="time" id="f_fin" value="${r.fin}"><button type="button" class="btn sec" id="nf" style="width:100%;margin-top:6px">Maintenant</button></div></div>
+  <p class="mut">Total d'arrêt : <b id="tot">0</b> min</p>
+  <label>Description / commentaire</label><textarea id="f_desc">${esc(r.desc)}</textarea><br><br>
+  <div class="row"><button class="btn" id="sv">Enregistrer</button>${isNew?"":'<button class="btn bad" id="dl">Supprimer</button>'}<button class="btn sec" id="cx">Annuler</button></div>`);
+  const g=id=>m.querySelector("#f_"+id);
+  const fillLignes=()=>{const p=g("project").value;const cur=g("ligne").value||r.ligne;
+    const ls=L.lignes.filter(l=>!p||!l.p||l.p===p).map(l=>l.n);if(cur&&!ls.includes(cur))ls.push(cur);g("ligne").innerHTML=opts(ls,cur,"—")};
+  const upd=()=>{m.querySelector("#tot").textContent=mins({debut:g("debut").value,fin:g("fin").value})};
+  fillLignes();g("ligne").value=r.ligne;upd();
+  g("project").onchange=()=>{r.ligne=g("ligne").value;fillLignes()};
+  g("debut").oninput=g("fin").oninput=upd;
+  m.querySelector("#nd").onclick=()=>{g("debut").value=nowHM();upd()};m.querySelector("#nf").onclick=()=>{g("fin").value=nowHM();upd()};
+  m.querySelector("#cx").onclick=()=>m.remove();
+  const dl=m.querySelector("#dl");if(dl)dl.onclick=()=>{if(confirm("Supprimer cet arrêt ?")){DB.records=DB.records.filter(x=>x.id!==r.id);DB.p.d[r.id]=1;delete DB.p.r[r.id];save();m.remove();render();toast("Supprimé")}};
+  m.querySelector("#sv").onclick=()=>{
+    const o={date:g("date").value,project:g("project").value,ligne:g("ligne").value,equip:g("equip").value,tmp:g("tmp").value.trim(),probleme:g("probleme").value,debut:g("debut").value,fin:g("fin").value,desc:g("desc").value.trim()};
+    if(!o.date||!o.project||!o.ligne||!o.debut||!o.fin)return toast("Date, projet, ligne, début et fin obligatoires");
+    if(isNew){Object.assign(o,{id:uid(),tech:role()==="tech"?S.user.id:g("tech").value,by:role()==="tech"?S.user.id:(g("tech").value||"admin"),ts:Date.now()});DB.records.push(o);DB.p.r[o.id]=1}
+    else{Object.assign(r,o);if(role()==="admin")r.tech=g("tech").value;r.ts=Date.now();DB.p.r[r.id]=1}
+    save();m.remove();render();toast("Enregistré")};
+}
+/* --- stats --- */
+function statsHTML(){
+  const a=visible();const grp=(k,f)=>{const o={};a.forEach(r=>{const key=f?f(r):r[k];if(!key)return;o[key]=(o[key]||0)+mins(r)});return Object.entries(o).sort((x,y)=>y[1]-x[1]).slice(0,10)};
+  const block=(t,d)=>{const mx=d.length?d[0][1]:1;return`<div class="card"><b>${t}</b>${d.length?d.map(([n,v])=>`<div class="bar"><div class="n">${esc(n)}</div><div class="b"><i style="width:${Math.max(3,v/mx*100)}%"></i></div><div class="v">${v} min</div></div>`).join(""):'<div class="mut">—</div>'}</div>`};
+  return`<p class="mut">Basé sur les filtres de l'onglet Arrêts (${a.length} arrêts, ${fmt(a.reduce((s,r)=>s+mins(r),0))}).</p>`+
+   block("Temps d'arrêt par ligne",grp("ligne"))+block("Par équipement",grp("equip"))+block("Par problème",grp("probleme"))+block("Par projet",grp("project"))+block("Par technicien",grp(0,r=>techName(r.tech)))+block("Par jour",grp("date"))+
+   `<button class="btn" id="xl" style="width:100%">⬇️ Exporter vers Excel</button>`;
+}
+function bindStats(){$("#xl").onclick=()=>exportXlsx(visible())}
+/* --- admin --- */
+function adminHTML(){
+  const L=DB.lists;
+  const list=(key,title,items)=>`<div class="card"><b>${title}</b>${items.map((t,i)=>`<div class="li"><span>${esc(t)}</span>${key==="techs"?`<button data-rp="${i}" title="Réinitialiser le mot de passe" style="color:var(--pri)">🔑</button>`:""}<button data-k="${key}" data-i="${i}">✕</button></div>`).join("")}
+  <div class="row" style="margin-top:8px"><input id="n_${key}" placeholder="Ajouter…"${key==="lignes"?"":""}>${key==="lignes"?`<select id="p_lignes">${opts(L.projects,"","Projet (tous)")}</select>`:""}${key==="techs"?`<input id="nm_techs" placeholder="Nom (optionnel)">`:""}<button class="btn sec" data-add="${key}" style="flex:0 0 auto">Ajouter</button></div></div>`;
+  return`<div class="card"><b>Données Excel</b><p class="mut">Importez un fichier au format « suivi_arret.xlsx » (feuilles « suivi arret » et « data »). Il remplace les données actuelles.</p>
+  <div class="row"><button class="btn" id="ex">⬇️ Exporter Excel</button><button class="btn sec" id="im">⬆️ Importer Excel</button></div><input type="file" id="file" accept=".xlsx,.xls" hidden>
+  <div class="row" style="margin-top:8px"><button class="btn sec" id="bk">Sauvegarde JSON</button><button class="btn sec" id="rs">Restaurer JSON</button></div><input type="file" id="fj" accept=".json" hidden></div>
+  <div class="card"><b>Serveur partagé (Supabase)</b><p class="mut">${CFG()?"Connecté : "+esc(CFG().url)+" — "+esc(SYNC.msg||SYNC.state):"Non configuré : les données restent sur ce téléphone."}</p>
+  <label>URL du projet</label><input id="cu" placeholder="https://xxxx.supabase.co" value="${esc((CFG()||{}).url||"")}"><label>Clé « anon public »</label><input id="ck" value="${esc((CFG()||{}).key||"")}">
+  <div class="row" style="margin-top:8px"><button class="btn" id="cs">Enregistrer et synchroniser</button><button class="btn sec" id="cd">Désactiver</button></div></div>
+  <div class="card"><b>Code administrateur</b><div class="row"><input id="npin" type="password" inputmode="numeric" placeholder="Nouveau code"><button class="btn sec" id="spin" style="flex:0 0 auto">Changer</button></div></div>`+
+  list("projects","Projets",L.projects)+list("lignes","Lignes",L.lignes.map(l=>l.n+(l.p?" ["+l.p+"]":"")))+list("equips","Équipements",L.equips)+list("problemes","Problèmes",L.problemes)+list("techs","Techniciens",L.techs.map(t=>t.m+(t.name?" – "+t.name:"")))+
+  `<button class="btn bad" id="rst" style="width:100%">Réinitialiser toutes les données</button>`;
+}
+function bindAdmin(){
+  const L=DB.lists;
+  document.querySelectorAll(".li button").forEach(b=>b.onclick=()=>{const k=b.dataset.k;if(k==="techs"){const t=L.techs[+b.dataset.i];delete DB.pw[t.m];touchSet("pw:"+t.m)}L[k].splice(+b.dataset.i,1);touchSet("lists");save();render()});
+  document.querySelectorAll("[data-rp]").forEach(b=>b.onclick=()=>{const t=L.techs[+b.dataset.rp];if(confirm("Réinitialiser le mot de passe de "+t.m+" ? Il devra en créer un nouveau."))  {delete DB.pw[t.m];touchSet("pw:"+t.m);save();toast("Mot de passe réinitialisé")}});
+  document.querySelectorAll("[data-add]").forEach(b=>b.onclick=()=>{const k=b.dataset.add,v=$("#n_"+k).value.trim();if(!v)return;
+    if(k==="lignes")L.lignes.push({n:v,p:$("#p_lignes").value});else if(k==="techs")L.techs.push({m:v,name:$("#nm_techs").value.trim()});else L[k].push(v);touchSet("lists");save();render()});
+  $("#cs").onclick=async()=>{const url=$("#cu").value.trim(),key=$("#ck").value.trim();if(!url||!key)return toast("URL et clé requises");localStorage.setItem("suiviArret.cfg",JSON.stringify({url,key}));SYNC.state="busy";await sync();toast(SYNC.state==="ok"?"Synchronisé ✔":"Erreur : "+SYNC.msg);render()};
+  $("#cd").onclick=()=>{localStorage.removeItem("suiviArret.cfg");render()};
+  $("#ex").onclick=()=>exportXlsx(DB.records);
+  $("#im").onclick=()=>$("#file").click();$("#file").onchange=e=>importXlsx(e.target.files[0]);
+  $("#bk").onclick=()=>download(new Blob([JSON.stringify(DB)],{type:"application/json"}),"suivi_arret_sauvegarde_"+today()+".json");
+  $("#rs").onclick=()=>$("#fj").click();$("#fj").onchange=e=>{const f=e.target.files[0];if(!f)return;f.text().then(t=>{try{const d=JSON.parse(t);if(!d.records||!d.lists)throw 0;DB=d;norm();DB.lastPull=0;DB.p={r:{},d:{},s:{}};touchSet("lists");DB.records.forEach(r=>DB.p.r[r.id]=1);save();render();toast("Restauré")}catch(x){toast("Fichier invalide")}})};
+  $("#spin").onclick=async()=>{const p=$("#npin").value.trim();if(p.length<4)return toast("4 caractères minimum");DB.adminHash=await H("admin|"+p);touchSet("admin");save();$("#npin").value="";toast("Code modifié")};
+  $("#rst").onclick=()=>{if(confirm("Tout effacer et remettre les données d'exemple ?")){const old=DB.records;DB.lists=seed().lists;touchSet("lists");replaceAll(seed().records);save();render()}};
+}
+/* ============ Excel ============ */
+async function download(blob,name){
+  const C=window.Capacitor;
+  if(C&&C.isNativePlatform&&C.isNativePlatform()){
+    try{const b64=await new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result.split(",")[1]);f.readAsDataURL(blob)});
+      const w=await C.Plugins.Filesystem.writeFile({path:name,data:b64,directory:"CACHE"});
+      await C.Plugins.Share.share({title:name,url:w.uri,dialogTitle:"Enregistrer / envoyer"});}catch(e){toast("Export impossible : "+(e.message||e))}
+    return}
+  const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{a.remove();URL.revokeObjectURL(a.href)},1000)}
+function exportXlsx(recs){
+  const wb=XLSX.utils.book_new();
+  const rows=[["Date","Project","ligne ","EQUIPEMENT","TMP","TECHNICIEN","PROBLEME","debut","fin","TOTAL D'ARRET (min)","DESCRIPTION / COMMENTAIRE"]];
+  recs.slice().sort((a,b)=>(a.date+a.debut).localeCompare(b.date+b.debut)).forEach(r=>rows.push([r.date,r.project,r.ligne,r.equip,r.tmp,isNaN(r.tech)?r.tech:Number(r.tech),r.probleme,r.debut,r.fin,mins(r),r.desc]));
+  const ws=XLSX.utils.aoa_to_sheet(rows);ws["!cols"]=[12,10,20,12,10,12,18,8,8,12,34].map(w=>({wch:w}));XLSX.utils.book_append_sheet(wb,ws,"suivi arret");
+  const L=DB.lists,n=Math.max(L.projects.length,L.lignes.length,L.equips.length,L.problemes.length,L.techs.length);
+  const d=[["project","","ligne ","","EQUIPEMENT","","PROBLEME","","TECHNICIEN"]];
+  for(let i=0;i<n;i++)d.push([L.projects[i]||"","",L.lignes[i]?L.lignes[i].n:"","",L.equips[i]||"","",L.problemes[i]||"","",L.techs[i]?Number(L.techs[i].m)||L.techs[i].m:""]);
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(d),"data");
+  download(new Blob([XLSX.write(wb,{type:"array",bookType:"xlsx"})],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}),"suivi_arret_"+today()+".xlsx");
+}
+function importXlsx(f){
+  if(!f)return;
+  f.arrayBuffer().then(buf=>{
+    try{
+      const wb=XLSX.read(buf,{type:"array",cellDates:false});
+      const sh=wb.Sheets["suivi arret"]||wb.Sheets[wb.SheetNames[1]]||wb.Sheets[wb.SheetNames[0]];
+      const rows=XLSX.utils.sheet_to_json(sh,{header:1,raw:true,defval:""});
+      const hdr=rows[0].map(h=>String(h).trim().toLowerCase());
+      const ix=k=>hdr.findIndex(h=>h.startsWith(k));
+      const c={date:ix("date"),project:ix("project"),ligne:ix("ligne"),equip:ix("equip"),tmp:ix("tmp"),tech:ix("tech"),prob:ix("prob"),debut:ix("debut"),fin:ix("fin"),desc:ix("desc")};
+      const tm=v=>{if(typeof v==="number"){const t=Math.round((v%1)*1440);return String(Math.floor(t/60)%24).padStart(2,"0")+":"+String(t%60).padStart(2,"0")}const s=String(v).trim();const m=s.match(/(\d{1,2})[:h](\d{2})/);return m?m[1].padStart(2,"0")+":"+m[2]:""};
+      const dt=v=>{if(typeof v==="number"){return new Date(Math.round((v-25569)*86400000)).toISOString().slice(0,10)}const s=String(v).trim();return /^\d{4}-\d{2}-\d{2}/.test(s)?s.slice(0,10):today()};
+      const g=(r,i)=>i<0?"":r[i];
+      const recs=rows.slice(1).filter(r=>r.some(x=>x!=="")&&(g(r,c.project)||g(r,c.ligne))).map(r=>({id:uid(),date:c.date<0?today():dt(g(r,c.date)),project:String(g(r,c.project)).trim(),ligne:String(g(r,c.ligne)).trim(),equip:String(g(r,c.equip)).trim(),tmp:String(g(r,c.tmp)).trim(),tech:String(g(r,c.tech)).trim(),probleme:String(g(r,c.prob)).trim(),debut:tm(g(r,c.debut)),fin:tm(g(r,c.fin)),desc:String(g(r,c.desc)).trim(),by:String(g(r,c.tech)).trim(),ts:Date.now()}));
+      // listes depuis feuille "data" si présente
+      const ds=wb.Sheets["data"];
+      if(ds){const dr=XLSX.utils.sheet_to_json(ds,{header:1,raw:true,defval:""});const h=dr[0].map(x=>String(x).trim().toLowerCase());
+        const col=k=>{const i=h.findIndex(x=>x.startsWith(k));return i<0?[]:dr.slice(1).map(r=>String(r[i]).trim()).filter(Boolean)};
+        const old=DB.lists,u=a=>[...new Set(a)];
+        const pr=col("project"),li=col("ligne"),eq=col("equip"),tc=col("tech");
+        if(pr.length)old.projects=u(pr);if(eq.length)old.equips=u(eq);if(tc.length)old.techs=u(tc).map(m=>({m,name:(old.techs.find(t=>t.m===m)||{}).name||""}));
+        if(li.length)old.lignes=u(li).map(n=>({n,p:(old.lignes.find(l=>l.n===n)||{}).p||""}));}
+      // compléter les listes avec les valeurs des enregistrements
+      const L=DB.lists,add=(arr,v)=>{if(v&&!arr.includes(v))arr.push(v)};
+      recs.forEach(r=>{add(L.projects,r.project);if(r.ligne&&!L.lignes.some(l=>l.n===r.ligne))L.lignes.push({n:r.ligne,p:r.project});add(L.equips,r.equip);add(L.problemes,r.probleme);if(r.tech&&!L.techs.some(t=>t.m===r.tech))L.techs.push({m:r.tech,name:""})});
+      if(!recs.length)return toast("Aucune ligne trouvée");
+      if(!confirm(recs.length+" arrêts trouvés. Remplacer les données actuelles ?"))return;
+      replaceAll(recs);touchSet("lists");save();render();toast(recs.length+" arrêts importés");
+    }catch(e){console.error(e);toast("Fichier Excel illisible")}
+  });
+}
+/* ============ Démarrage ============ */
+render();sync();
+if("serviceWorker"in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
+</script>
+</body>
+</html>
